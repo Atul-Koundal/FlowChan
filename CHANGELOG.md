@@ -7,6 +7,11 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+**`batch/`**
+- `Batcher` timeout now starts when the first item of a batch arrives instead of at `Run`, so items are no longer flushed early in tiny batches and an idle batcher no longer wakes up on a ticker
+
 ## [0.2.0] - 2026-10-13
 
 ### Added
