@@ -11,8 +11,9 @@ import (
 )
 
 // Batcher groups items from an input channel into batches, flushing
-// when either the batch reaches size items or timeout elapses,
-// whichever comes first. Call Flush() to trigger an immediate flush.
+// when either the batch reaches size items or timeout elapses after
+// the first item of the batch arrived, whichever comes first. Call
+// Flush() to trigger an immediate flush.
 type Batcher[T any] struct {
 	size    int
 	timeout time.Duration
@@ -20,7 +21,9 @@ type Batcher[T any] struct {
 }
 
 // New creates a Batcher that flushes when size items accumulate or
-// timeout elapses. Both triggers are active simultaneously.
+// timeout elapses after the first item of a batch arrived. Both
+// triggers are active simultaneously. The timeout is not running while
+// the batch is empty.
 func New[T any](size int, timeout time.Duration) *Batcher[T] {
 	if size < 1 {
 		size = 1
@@ -56,10 +59,18 @@ func (b *Batcher[T]) Run(ctx context.Context, in <-chan T) <-chan fresult.Result
 	go func() {
 		defer close(out)
 
-		ticker := time.NewTicker(b.timeout)
-		defer ticker.Stop()
-
 		batch := make([]T, 0, b.size)
+
+		// The timeout timer only runs while the batch is non-empty. It starts
+		// when the first item arrives and is stopped by every flush, so the
+		// timeout is measured from the first item, not from Run.
+		var timer *time.Timer
+		var timerCh <-chan time.Time
+		defer func() {
+			if timer != nil {
+				timer.Stop()
+			}
+		}()
 
 		// flush sends the pending batch. It reports false if ctx was
 		// cancelled while waiting for the consumer, in which case the
@@ -73,6 +84,11 @@ func (b *Batcher[T]) Run(ctx context.Context, in <-chan T) <-chan fresult.Result
 			select {
 			case out <- fresult.Result[[]T]{Value: toSend}:
 				batch = batch[:0]
+				if timer != nil {
+					timer.Stop()
+					timer = nil
+					timerCh = nil
+				}
 				return true
 			case <-ctx.Done():
 				return false
@@ -91,10 +107,13 @@ func (b *Batcher[T]) Run(ctx context.Context, in <-chan T) <-chan fresult.Result
 					if !flush() {
 						return
 					}
-					ticker.Reset(b.timeout)
+				} else if timer == nil {
+					// first item of a new batch: start the timeout
+					timer = time.NewTimer(b.timeout)
+					timerCh = timer.C
 				}
 
-			case <-ticker.C:
+			case <-timerCh:
 				if !flush() {
 					return
 				}
@@ -104,7 +123,6 @@ func (b *Batcher[T]) Run(ctx context.Context, in <-chan T) <-chan fresult.Result
 				if !flush() {
 					return
 				}
-				ticker.Reset(b.timeout)
 
 			case <-ctx.Done():
 				// best effort: hand over what we have if the consumer

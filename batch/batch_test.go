@@ -115,3 +115,52 @@ func TestBatch_Cancellation(t *testing.T) {
 		t.Fatal("timed out — cancellation did not unblock batcher")
 	}
 }
+
+// The timeout must be measured from the first item of a batch, not from Run.
+func TestBatch_TimeoutStartsAtFirstItem(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	in := make(chan int)
+	out := New[int](100, 300*time.Millisecond).Run(ctx, in)
+
+	time.Sleep(200 * time.Millisecond) // idle period; a Run-start ticker would fire at 300ms
+	in <- 1
+
+	// With the old ticker the batch arrives ~100ms after the item.
+	select {
+	case <-out:
+		t.Fatal("batch flushed before the timeout elapsed from the first item")
+	case <-time.After(150 * time.Millisecond):
+	}
+
+	select {
+	case r := <-out:
+		if len(r.Value) != 1 || r.Value[0] != 1 {
+			t.Fatalf("unexpected batch: %v", r.Value)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timeout flush never happened")
+	}
+}
+
+// After a timeout flush the next batch gets a fresh timeout.
+func TestBatch_TimeoutRestartsAfterFlush(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	in := make(chan int)
+	out := New[int](100, 100*time.Millisecond).Run(ctx, in)
+
+	for want := 1; want <= 2; want++ {
+		in <- want
+		select {
+		case r := <-out:
+			if len(r.Value) != 1 || r.Value[0] != want {
+				t.Fatalf("unexpected batch: %v", r.Value)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("batch %d never flushed", want)
+		}
+	}
+}
