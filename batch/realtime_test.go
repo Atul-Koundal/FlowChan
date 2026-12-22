@@ -78,3 +78,40 @@ func TestRealtime_FlushesOnSizeLimit(t *testing.T) {
 		t.Fatalf("expected 2 batches, got %d", len(batches))
 	}
 }
+
+// A new item must always push the sliding window out; a timer from an
+// earlier item must never cause a premature flush.
+func TestRealtime_NoStaleTimerFlush(t *testing.T) {
+	const (
+		window = 30 * time.Millisecond
+		items  = 50
+	)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	in := make(chan int)
+	out := NewRealtime[int](1000, window).Run(ctx, in)
+
+	go func() {
+		defer close(in)
+		for i := 0; i < items; i++ {
+			in <- i
+			// gap just under the window: the batch must keep growing
+			time.Sleep(window - 10*time.Millisecond)
+		}
+	}()
+
+	total, batches := 0, 0
+	for r := range out {
+		total += len(r.Value)
+		batches++
+	}
+	if total != items {
+		t.Fatalf("lost items: got %d want %d", total, items)
+	}
+	// every gap is below the window, so everything should arrive as one
+	// batch (flushed when in closes)
+	if batches != 1 {
+		t.Fatalf("expected 1 batch, got %d (stale timer fired?)", batches)
+	}
+}
