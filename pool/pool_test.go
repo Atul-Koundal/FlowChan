@@ -124,6 +124,25 @@ func TestPool_Retries(t *testing.T) {
 	}
 }
 
+func TestPool_ExhaustsAdditionalRetries(t *testing.T) {
+	var calls atomic.Int32
+	wp := NewWorkPool(1, WithRetries(3))
+	wp.Start(context.Background())
+	wp.Submit(&funcTask{fn: func() error {
+		calls.Add(1)
+		return fmt.Errorf("always fails")
+	}})
+	wp.Drain()
+	errs := wp.Stop()
+
+	if got := calls.Load(); got != 4 {
+		t.Errorf("got %d calls, want 4 (one initial attempt and three retries)", got)
+	}
+	if len(errs) != 1 {
+		t.Errorf("got %v, want one task error", errs)
+	}
+}
+
 func TestPool_Metrics(t *testing.T) {
 	m := NewMetrics()
 	wp := NewWorkPool(2, WithMetrics(m))

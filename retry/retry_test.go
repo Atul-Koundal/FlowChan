@@ -97,7 +97,7 @@ func TestDo_RetriesUntilSuccess(t *testing.T) {
 
 func TestDo_ExhaustsAttempts(t *testing.T) {
 	calls := 0
-	err := Do(context.Background(), 3, Fixed(time.Millisecond), func() error {
+	err := Do(context.Background(), 3, Fixed(0), func() error {
 		calls++
 		return fmt.Errorf("always fails")
 	})
@@ -110,10 +110,22 @@ func TestDo_ExhaustsAttempts(t *testing.T) {
 
 	var retryErr *RetryError
 	if !errors.As(err, &retryErr) {
-		t.Errorf("expected RetryError, got %T", err)
+		t.Fatalf("expected RetryError, got %T", err)
 	}
 	if retryErr.Attempts != 3 {
 		t.Errorf("expected 3 attempts in error, got %d", retryErr.Attempts)
+	}
+}
+
+func TestDo_ZeroLimitAttemptsOnce(t *testing.T) {
+	wantErr := errors.New("always fails")
+	calls := 0
+	err := Do(context.Background(), 0, Fixed(0), func() error {
+		calls++
+		return wantErr
+	})
+	if !errors.Is(err, wantErr) || calls != 1 {
+		t.Fatalf("got %d calls and error %v; want one call and %v", calls, err, wantErr)
 	}
 }
 
@@ -212,20 +224,31 @@ func TestStream_EmitsErrorAfterExhaustion(t *testing.T) {
 	in <- 2
 	close(in)
 
-	out := Stream(context.Background(), in, 2, Fixed(time.Millisecond),
+	attempts := make(map[int]int)
+	wantErr := errors.New("always fails")
+	out := Stream(context.Background(), in, 4, Fixed(0),
 		func(ctx context.Context, n int) (int, error) {
-			return 0, fmt.Errorf("always fails")
+			attempts[n]++
+			return 0, wantErr
 		})
 
 	var errCount int
 	for r := range out {
-		if r.IsErr() {
+		var retryErr *RetryError
+		if errors.As(r.Err, &retryErr) && errors.Is(r.Err, wantErr) && retryErr.Attempts == 4 {
 			errCount++
+		} else {
+			t.Errorf("got %v; want RetryError with four attempts wrapping %v", r.Err, wantErr)
 		}
 	}
 
 	if errCount != 2 {
 		t.Errorf("expected 2 errors, got %d", errCount)
+	}
+	for _, n := range []int{1, 2} {
+		if attempts[n] != 4 {
+			t.Errorf("item %d: got %d calls, want 4", n, attempts[n])
+		}
 	}
 }
 
