@@ -456,13 +456,110 @@ results := iter.Collect(
 )
 ```
 
+## Performance
+
+FlowChan is built for work that waits: HTTP calls, database writes, queue and file I/O. In that regime its coordination cost disappears next to the work itself. With trivial CPU-bound work you are measuring pure coordination, which is the worst case for any concurrency library, and the tables below show that case too.
+
+### Method
+
+- Every benchmark pushes `b.N` items through one run of the component, so `ns/op` is the cost **per item**, not per run.
+- **Baseline** rows are hand-written equivalents that use only goroutines, channels and a `sync.WaitGroup`, with the same worker count and buffer sizes. They have no panic recovery, no cancellation and no metrics. "vs baseline" is FlowChan's cost relative to that.
+- Rows named `workers=N` fix the worker count; every other row uses `GOMAXPROCS` workers.
+- Numbers are the median of repeated runs on the machine named below.
+
+### Results
+
+_go1.26 on linux/amd64, 12th Gen Intel(R) Core(TM) i5-12450H, GOMAXPROCS=12, median of 6 runs._
+
+#### Per-item overhead (no-op work)
+
+| Benchmark | ns/op | B/op | allocs/op | vs baseline |
+|---|---:|---:|---:|---:|
+| Baseline | 201 | 0 | 0 | 1.00x |
+| StreamMap | 297 | 0 | 0 | 1.48x |
+| OrderedMap | 869 | 0 | 0 | 4.32x |
+| BackpressureMap | 914 | 88 | 2 | 4.55x |
+| PipelineStage | 273 | 0 | 0 | 1.36x |
+| PipelineChain2Stages | 1,053 | 0 | 0 | 5.24x |
+
+#### Worker pool throughput (no-op tasks)
+
+| Benchmark | ns/op | B/op | allocs/op | vs baseline |
+|---|---:|---:|---:|---:|
+| Baseline | 117 | 0 | 0 | 1.00x |
+| WorkPool | 496 | 0 | 0 | 4.22x |
+
+#### Latency-bound work (1 ms per item)
+
+| Benchmark | ns/op | items/s | B/op | allocs/op |
+|---|---:|---:|---:|---:|
+| Baseline/workers=1 | 1,091,926 | 916 | 2 | 0 |
+| Baseline/workers=4 | 279,691 | 3,576 | 0 | 0 |
+| Baseline/workers=16 | 70,316 | 14,222 | 0 | 0 |
+| Baseline/workers=64 | 17,990 | 55,588 | 0 | 0 |
+| StreamMap/workers=1 | 1,093,310 | 915 | 2 | 0 |
+| StreamMap/workers=4 | 280,190 | 3,569 | 0 | 0 |
+| StreamMap/workers=16 | 70,698 | 14,144 | 0 | 0 |
+| StreamMap/workers=64 | 18,072 | 55,334 | 0 | 0 |
+| WorkPool/workers=1 | 1,090,185 | 917 | 0 | 0 |
+| WorkPool/workers=4 | 280,180 | 3,569 | 0 | 0 |
+| WorkPool/workers=16 | 70,810 | 14,122 | 0 | 0 |
+| WorkPool/workers=64 | 18,190 | 54,978 | 0 | 0 |
+
+#### Cost of ordering (uneven work, 16 workers)
+
+| Benchmark | ns/op | items/s | B/op | allocs/op |
+|---|---:|---:|---:|---:|
+| StreamMap | 90,768 | 11,017 | 0 | 0 |
+| OrderedMap | 90,628 | 11,034 | 0 | 0 |
+
+#### Cost of panic recovery
+
+| Benchmark | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| Baseline | 1.58 | 0 | 0 |
+| ResultCatch | 3.84 | 0 | 0 |
+
+#### Cost of retry when the first attempt succeeds
+
+| Benchmark | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| Baseline | 0.15 | 0 | 0 |
+| Do | 7.70 | 0 | 0 |
+| Wrap | 8.04 | 0 | 0 |
+
+#### Batching (batches of 100)
+
+| Benchmark | ns/op | B/op | allocs/op |
+|---|---:|---:|---:|
+| Baseline | 49.2 | 8 | 0 |
+| Batcher | 143 | 11 | 0 |
+| RealtimeBatcher | 425 | 256 | 3 |
+
+### What the numbers say
+
+- **Real work (Latency table).** With 1 ms of work per item, `stream.Map` and `WorkPool` stay within about 1% of the hand-written baseline at every worker count (55,334 vs 55,588 items/s at 64 workers). Throughput scales almost linearly with workers: 915 items/s at 1 worker, 55,334 at 64, about 60 times more.
+- **No-op work (Overhead and Pool tables).** This is the worst case, because the work is free and you see only coordination. `stream.Map` and `pipeline.Stage` cost about 70 to 100 ns more per item than a bare goroutine loop. `WorkPool` costs about 380 ns more per task (roughly 2 million tasks per second), because every task is tracked so that `Drain` and `Stop` can guarantee nothing is silently dropped. `OrderedMap`, `BackpressureMap` and chained stages cost more per item because they do more: a bounded reorder window, a goroutine per item, and extra goroutines and channel hops per stage. As soon as items do real work, none of this is visible (see the Latency table).
+- **Ordering.** With uneven work, `OrderedMap` runs at the same throughput as `Map` (11,034 vs 11,017 items/s), because workers may run a bounded distance ahead of the oldest unfinished item.
+- **Safety is cheap.** Every user callback runs under panic recovery, which adds about 2 ns per call with no allocations. A retry wrapper whose first attempt succeeds adds under 10 ns and no allocations.
+
+### Reproducing
+
+```bash
+./scripts/bench.sh                                # full run, prints the tables above
+COUNT=1 BENCHTIME=200ms ./scripts/bench.sh        # quick smoke run
+go test ./benchmarks -run '^$' -bench . -benchmem # everything, including the older per-run benchmarks
+```
+
+Absolute numbers depend on your hardware, Go version and how busy the machine is. The ratios and the scaling shape are what carry over.
+
 ## Testing Strategy
 
 All packages are tested with the `-race` flag and goroutine leak detection via `goleak`.
 
 ```bash
 go test ./... -race -timeout 60s
-go test ./benchmarks/... -bench=. -benchmem -count=3
+./scripts/bench.sh
 ```
 
 Tests cover correctness, cancellation, error propagation, ordering, backpressure, and concurrency limits.
