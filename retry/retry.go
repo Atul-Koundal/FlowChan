@@ -104,8 +104,9 @@ func (e *RetryError) Unwrap() error {
 	return e.Last
 }
 
-// Do calls fn up to maxAttempts times (at least once), waiting between
-// attempts using strategy. Returns nil on first success. If shouldRetry
+// Do calls fn up to maxAttempts times, including the initial call.
+// Values below 1 are treated as 1. It waits between attempts using
+// strategy and returns nil on first success. If shouldRetry
 // is provided, a non-retryable error stops immediately. A panic in fn is
 // returned as a *result.PanicError and is never retried. If ctx is
 // cancelled the returned error wraps both ctx.Err() and the last
@@ -193,10 +194,11 @@ func Wrap[In, Out any](
 }
 
 // Stream applies fn to each item from in, retrying failed items with
-// backoff. Items are processed one at a time, so a slow retry delays
-// everything behind it; for parallel retries use Wrap with a Stage or
-// stream.Map. Pass an optional ShouldRetryFunc to stop retrying on
-// permanent errors immediately.
+// backoff. maxAttempts counts total calls per item, including the
+// initial call; values below 1 are treated as 1. Items are processed one
+// at a time, so a slow retry delays everything behind it. For parallel
+// retries use Wrap with a Stage or stream.Map. Pass an optional
+// ShouldRetryFunc to stop retrying on permanent errors immediately.
 func Stream[In, Out any](
 	ctx context.Context,
 	in <-chan In,

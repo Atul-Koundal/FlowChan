@@ -27,7 +27,7 @@ FlowChan includes retry strategies with fixed, exponential, and exponential-with
 The termination package lets you signal shutdown and wait for all in-flight work to drain before the program exits. No goroutines are cut off mid-execution.
 
 **Keep it lightweight.**
-FlowChan has zero external dependencies. It operates entirely on standard Go channels and goroutines, making it straightforward to integrate into any existing project.
+FlowChan has no external runtime dependencies. It operates entirely on standard Go channels and goroutines; the test suite uses `go.uber.org/goleak` to check for goroutine leaks.
 
 ## Quick Start
 
@@ -339,7 +339,7 @@ retry.Exponential(1*time.Second, 30*time.Second)
 retry.ExponentialJitter(1*time.Second, 30*time.Second) // recommended for production
 ```
 
-Use `Do` for a single operation:
+Use `Do` for a single operation. Its second argument counts total attempts, including the first call: `3` means at most three calls (one initial attempt and up to two retries).
 
 ```go
 err := retry.Do(ctx, 3, retry.ExponentialJitter(time.Second, 30*time.Second), func() error {
@@ -347,7 +347,7 @@ err := retry.Do(ctx, 3, retry.ExponentialJitter(time.Second, 30*time.Second), fu
 })
 ```
 
-Use `Stream` to add retry behaviour to any pipeline stage:
+Use `Stream` to add retry behaviour to any pipeline stage. Its third argument counts total attempts **per item**: `4` means at most four calls for each item.
 
 ```go
 out := retry.Stream(ctx, in, 4,
@@ -356,6 +356,8 @@ out := retry.Stream(ctx, in, 4,
         return process(item)
     })
 ```
+
+Both `Do` and `Stream` treat a limit below `1` as `1` (an initial attempt with no retries). In contrast, `pool.WithRetries(n)` counts only additional attempts: `WithRetries(3)` allows up to four calls per task.
 
 ### Should-Retry Predicate
 
