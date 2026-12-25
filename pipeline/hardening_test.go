@@ -79,3 +79,18 @@ func TestNewStage_NonPositiveWorkersStillProcesses(t *testing.T) {
 		t.Fatalf("got %d", got)
 	}
 }
+
+func TestStage_RateLimitAboveOnePerNanosecondDoesNotPanic(t *testing.T) {
+	st := NewStage(1, func(ctx context.Context, n int) (int, error) { return n, nil },
+		WithRateLimit[int, int](2_000_000_000))
+	got := 0
+	for r := range st.Run(context.Background(), ints(4)) {
+		if r.Err != nil {
+			t.Fatal(r.Err)
+		}
+		got++
+	}
+	if got != 4 {
+		t.Fatalf("got %d results, want 4", got)
+	}
+}
