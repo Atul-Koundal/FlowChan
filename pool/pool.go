@@ -64,7 +64,9 @@ func WithRetries(n int) Option {
 // WithRetryBackoff sets how long to wait between retry attempts. The
 // argument is the attempt number that just failed, starting at 0, so
 // any retry.BackoffStrategy can be passed directly. Without it retries
-// happen immediately.
+// happen immediately. A panic inside strategy is recovered and stops the
+// retries; the task's PoolError then wraps both the last failure and a
+// *result.PanicError.
 func WithRetryBackoff(strategy func(attempt int) time.Duration) Option {
 	return func(wp *WorkPool) { wp.backoff = strategy }
 }
@@ -304,7 +306,12 @@ func (wp *WorkPool) runWithRetry(task Task) error {
 			break
 		}
 		if wp.backoff != nil {
-			timer := time.NewTimer(wp.backoff(attempt))
+			wait, panicErr := result.Catch(func() (time.Duration, error) { return wp.backoff(attempt), nil })
+			if panicErr != nil {
+				err = errors.Join(err, panicErr)
+				break
+			}
+			timer := time.NewTimer(wait)
 			select {
 			case <-timer.C:
 			case <-wp.ctx.Done():

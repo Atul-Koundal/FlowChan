@@ -193,3 +193,29 @@ func TestPool_RetryBackoffAndErrorHandler(t *testing.T) {
 		t.Fatal("backoff between retries was not applied")
 	}
 }
+
+func TestPool_PanicInRetryBackoffIsReported(t *testing.T) {
+	want := errors.New("nope")
+	var attempts atomic.Int32
+	wp := NewWorkPool(1,
+		WithRetries(3),
+		WithRetryBackoff(func(int) time.Duration { panic("bad backoff") }),
+	)
+	wp.Start(context.Background())
+	wp.Submit(&funcTask{fn: func() error { attempts.Add(1); return want }})
+	errs := wp.Stop() // used to crash the process
+	if len(errs) != 1 || attempts.Load() != 1 {
+		t.Fatalf("attempts=%d errs=%v", attempts.Load(), errs)
+	}
+	var poolErr *result.PoolError
+	if !errors.As(errs[0], &poolErr) || poolErr.Attempts != 1 {
+		t.Fatalf("expected *PoolError with 1 attempt, got %v", errs[0])
+	}
+	var pe *result.PanicError
+	if !errors.As(errs[0], &pe) || pe.Value != "bad backoff" {
+		t.Fatalf("expected *PanicError, got %v", errs[0])
+	}
+	if !errors.Is(errs[0], want) {
+		t.Fatalf("the task's own error was lost: %v", errs[0])
+	}
+}
