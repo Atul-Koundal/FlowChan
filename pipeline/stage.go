@@ -81,7 +81,11 @@ func (s *Stage[In, Out]) Run(ctx context.Context, in <-chan In) <-chan fresult.R
 	var limiter *time.Ticker
 	var limiterC <-chan time.Time
 	if s.rateLimit > 0 {
-		limiter = time.NewTicker(time.Second / time.Duration(s.rateLimit))
+		interval := time.Second / time.Duration(s.rateLimit)
+		if interval <= 0 {
+			interval = time.Nanosecond
+		}
+		limiter = time.NewTicker(interval)
 		limiterC = limiter.C
 	}
 
