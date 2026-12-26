@@ -1,4 +1,3 @@
-<
 <div align="center">
   <img src="./assets/logo.png" alt="FlowChan Logo" width="150"/>
 
