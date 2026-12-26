@@ -6,6 +6,10 @@ FlowChan is a concurrency toolkit for Go. It gives you worker pools, typed pipel
 go get github.com/Atul-Koundal/FlowChan
 ```
 
+<div align="center">
+  <img src="assets/logo.png" alt="FlowChan Logo" width="180"/>
+</div>
+
 ## Goals
 
 **Make common concurrency tasks easier.**
