@@ -1,14 +1,29 @@
-# FlowChan
+<
+<div align="center">
+  <img src="./assets/logo.png" alt="FlowChan Logo" width="150"/>
 
-FlowChan is a concurrency toolkit for Go. It gives you worker pools, typed pipelines, batching, streaming, retries, and graceful shutdown so you focus on the logic, not the plumbing.
+  <h1>FlowChan</h1>
+
+  <p><strong>Go Concurrency Toolkit</strong></p>
+
+  <p>
+    Simplify concurrency. Compose pipelines.
+    Handle failures gracefully.
+  </p>
+
+  <p>
+    <a href="https://pkg.go.dev/github.com/Atul-Koundal/FlowChan">
+      <img src="https://pkg.go.dev/badge/github.com/Atul-Koundal/FlowChan.svg" alt="Go Reference">
+    </a>
+    <img src="https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white" alt="Go">
+    <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License">
+  </p>
+</div>
 
 ```bash
 go get github.com/Atul-Koundal/FlowChan
 ```
 
-<div align="center">
-  <img src="assets/logo.png" alt="FlowChan Logo" width="180"/>
-</div>
 
 ## Goals
 
