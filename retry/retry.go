@@ -108,7 +108,9 @@ func (e *RetryError) Unwrap() error {
 // Values below 1 are treated as 1. It waits between attempts using
 // strategy and returns nil on first success. If shouldRetry
 // is provided, a non-retryable error stops immediately. A panic in fn is
-// returned as a *result.PanicError and is never retried. If ctx is
+// returned as a *result.PanicError and is never retried. A panic in
+// strategy or shouldRetry also stops retrying; the returned error wraps
+// both the *result.PanicError and the last failure. If ctx is
 // cancelled the returned error wraps both ctx.Err() and the last
 // failure, so callers can see why it was retrying.
 func Do(
@@ -156,14 +158,25 @@ func DoWithResult[T any](
 		lastErr = err
 
 		var pe *fresult.PanicError
-		if errors.As(err, &pe) || !retryable(err) {
+		if errors.As(err, &pe) {
+			return zero, err
+		}
+		retry, panicErr := fresult.Catch(func() (bool, error) { return retryable(err), nil })
+		if panicErr != nil {
+			return zero, errors.Join(err, panicErr)
+		}
+		if !retry {
 			return zero, err
 		}
 		if attempt == maxAttempts-1 {
 			break
 		}
 
-		timer := time.NewTimer(strategy(attempt))
+		wait, panicErr := fresult.Catch(func() (time.Duration, error) { return strategy(attempt), nil })
+		if panicErr != nil {
+			return zero, errors.Join(err, panicErr)
+		}
+		timer := time.NewTimer(wait)
 		select {
 		case <-timer.C:
 		case <-ctx.Done():
