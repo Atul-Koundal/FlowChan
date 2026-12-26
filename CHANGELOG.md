@@ -15,6 +15,12 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 **`pipeline/`**
 - `WithRateLimit` above 1,000,000,000 items per second no longer panics when the stage runs
 
+**`pool/`**
+- A panic in the `WithRetryBackoff` strategy is reported as a `*result.PanicError` instead of crashing the process
+
+**`retry/`**
+- A panic in a `BackoffStrategy` or `ShouldRetryFunc` is reported as a `*result.PanicError` instead of crashing the process
+
 ## [0.2.0] - 2026-10-13
 
 ### Added
