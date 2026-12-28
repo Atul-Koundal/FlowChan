@@ -73,9 +73,17 @@ func WithRetryBackoff(strategy func(attempt int) time.Duration) Option {
 
 // WithRateLimit caps the pool to itemsPerSecond tasks across all
 // workers combined. Use this when tasks call external services
-// that enforce rate limits.
+// that enforce rate limits. Values of itemsPerSecond that are zero
+// or negative disable rate limiting, so the pool never panics on
+// an invalid cap.
 func WithRateLimit(itemsPerSecond int) Option {
-	return func(wp *WorkPool) { wp.rateLimit = itemsPerSecond }
+	return func(wp *WorkPool) {
+		if itemsPerSecond <= 0 {
+			wp.rateLimit = 0
+			return
+		}
+		wp.rateLimit = itemsPerSecond
+	}
 }
 
 // WithMetrics attaches a Metrics collector to the pool. Call Snapshot()
