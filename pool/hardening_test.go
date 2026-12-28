@@ -263,3 +263,21 @@ func TestPool_PanicInRetryBackoffIsReported(t *testing.T) {
 		t.Fatalf("the task's own error was lost: %v", errs[0])
 	}
 }
+
+func TestWithRetries_NegativeRunsOnce(t *testing.T) {
+	sentinel := errors.New("down")
+	calls := 0
+	wp := NewWorkPool(1, WithRetries(-1))
+	wp.Start(context.Background())
+	wp.Submit(&funcTask{fn: func() error { calls++; return nil }})
+	wp.Submit(&funcTask{fn: func() error { calls++; return sentinel }})
+	errs := wp.Stop()
+
+	if calls != 2 {
+		t.Fatalf("want each task to run once, got %d calls", calls)
+	}
+	var pe *result.PoolError
+	if len(errs) != 1 || !errors.Is(errs[0], sentinel) || !errors.As(errs[0], &pe) || pe.Attempts != 1 {
+		t.Fatalf("want one PoolError with 1 attempt wrapping the failure, got %v", errs)
+	}
+}
