@@ -36,8 +36,14 @@ func WithName[In, Out any](name string) StageOption[In, Out] {
 
 // WithRateLimit caps the stage to itemsPerSecond across all workers
 // combined. Use this to avoid overwhelming downstream APIs or databases.
+// Values of itemsPerSecond that are zero or negative disable rate
+// limiting, so the stage never panics on an invalid cap.
 func WithRateLimit[In, Out any](itemsPerSecond int) StageOption[In, Out] {
 	return func(s *Stage[In, Out]) {
+		if itemsPerSecond <= 0 {
+			s.rateLimit = 0
+			return
+		}
 		s.rateLimit = itemsPerSecond
 	}
 }

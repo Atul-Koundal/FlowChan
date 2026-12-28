@@ -116,6 +116,50 @@ func TestPool_SubmitAfterCancelReturnsFalse(t *testing.T) {
 	wp.Stop()
 }
 
+func TestPool_NonPositiveRateLimitDoesNotPanic(t *testing.T) {
+	for _, n := range []int{0, -5} {
+		var ran atomic.Int32
+		wp := NewWorkPool(2, WithRateLimit(n))
+		wp.Start(context.Background())
+		if !wp.Submit(&funcTask{fn: func() error { ran.Add(1); return nil }}) {
+			t.Fatalf("WithRateLimit(%d): Submit returned false", n)
+		}
+		wp.Drain()
+		wp.Stop()
+		if ran.Load() != 1 {
+			t.Fatalf("WithRateLimit(%d): task did not run", n)
+		}
+	}
+}
+
+func TestPool_PositiveRateLimitDoesNotPanic(t *testing.T) {
+	var ran atomic.Int32
+	wp := NewWorkPool(2, WithRateLimit(1_000_000))
+	wp.Start(context.Background())
+	if !wp.Submit(&funcTask{fn: func() error { ran.Add(1); return nil }}) {
+		t.Fatal("Submit returned false")
+	}
+	wp.Drain()
+	wp.Stop()
+	if ran.Load() != 1 {
+		t.Fatal("task did not run")
+	}
+}
+
+func TestPool_RateLimitAboveOnePerNanosecondDoesNotPanic(t *testing.T) {
+	var ran atomic.Int32
+	wp := NewWorkPool(2, WithRateLimit(2_000_000_000))
+	wp.Start(context.Background())
+	if !wp.Submit(&funcTask{fn: func() error { ran.Add(1); return nil }}) {
+		t.Fatal("Submit returned false")
+	}
+	wp.Drain()
+	wp.Stop()
+	if ran.Load() != 1 {
+		t.Fatal("task did not run")
+	}
+}
+
 func TestPool_ZeroAndNegativeConcurrencyAreClamped(t *testing.T) {
 	for _, n := range []int{0, -5} {
 		var ran atomic.Int32
