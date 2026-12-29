@@ -20,6 +20,7 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 **`pool/`**
 - A panic in the `WithRetryBackoff` strategy is reported as a `*result.PanicError` instead of crashing the process
 - `WithRateLimit` treats a zero or negative cap as unlimited and documents that fallback
+- `WithRetries` treats a negative count as 0 instead of skipping every task and reporting a nil error
 
 **`retry/`**
 - A panic in a `BackoffStrategy` or `ShouldRetryFunc` is reported as a `*result.PanicError` instead of crashing the process

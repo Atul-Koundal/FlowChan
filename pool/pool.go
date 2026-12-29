@@ -56,8 +56,12 @@ type Option func(*WorkPool)
 
 // WithRetries sets how many additional attempts a failing task gets
 // before its error is recorded. A value of 3 means the task runs
-// at most 4 times total (1 original + 3 retries).
+// at most 4 times total (1 original + 3 retries). Negative values are
+// treated as 0, so the task still runs once.
 func WithRetries(n int) Option {
+	if n < 0 {
+		n = 0
+	}
 	return func(wp *WorkPool) { wp.maxRetries = n }
 }
 
