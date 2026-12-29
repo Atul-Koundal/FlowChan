@@ -18,6 +18,10 @@ type FailedItem[T any] struct {
 // This lets callers handle failed items separately - log them, store
 // them for later reprocessing, or alert on them - without polluting
 // the main result stream.
+//
+// When ctx is cancelled the stream stops. An item that fails after that
+// was interrupted, not permanently failed, so it is reported on neither
+// channel.
 func StreamWithDLQ[In, Out any](
 	ctx context.Context,
 	in <-chan In,
@@ -45,6 +49,10 @@ func StreamWithDLQ[In, Out any](
 				}, shouldRetry...)
 
 				if err != nil {
+					if ctx.Err() != nil {
+						// interrupted by cancellation, not a permanent failure
+						return
+					}
 					// all retries exhausted - route to dead letter queue
 					select {
 					case dlq <- FailedItem[In]{Item: item, Err: err}:
