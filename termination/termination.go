@@ -127,8 +127,10 @@ func WithTerminator(ctx context.Context, t *Terminator) (context.Context, contex
 }
 
 // StopOnSignal calls t.Stop when the process receives one of sigs
-// (SIGINT and SIGTERM if none are given). Call the returned function to
-// stop listening; it is safe to call more than once.
+// (SIGINT and SIGTERM if none are given). It stops listening before
+// calling t.Stop so a second signal can interrupt a stuck shutdown.
+// Call the returned function to stop listening early. It is safe to call
+// more than once.
 func StopOnSignal(t *Terminator, sigs ...os.Signal) (release func()) {
 	if len(sigs) == 0 {
 		sigs = []os.Signal{os.Interrupt, syscall.SIGTERM}
@@ -139,6 +141,7 @@ func StopOnSignal(t *Terminator, sigs ...os.Signal) (release func()) {
 	go func() {
 		select {
 		case <-ch:
+			signal.Stop(ch)
 			t.Stop()
 		case <-quit:
 		}
