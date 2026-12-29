@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	fresult "github.com/Atul-Koundal/FlowChan/result"
 )
@@ -82,5 +83,41 @@ func TestFanIn_Cancellation(t *testing.T) {
 
 	out := FanIn(ctx, ch1, ch2)
 	for range out {
+	}
+}
+
+// A consumer that stops reading must not hold more than the one item its
+// goroutine is blocked on: the other outputs have to keep flowing.
+func TestFanOut_StalledConsumerHoldsOneItem(t *testing.T) {
+	in := make(chan fresult.Result[int])
+	outputs := FanOut(context.Background(), in, 2)
+
+	// outs[1] keeps reading, so everything outs[0] cannot take lands here.
+	go func() {
+		for range outputs[1] {
+		}
+	}()
+
+	go func() {
+		defer close(in)
+		for i := 0; i < 100; i++ {
+			select {
+			case in <- fresult.Result[int]{Value: i}:
+			case <-time.After(5 * time.Second):
+				return
+			}
+		}
+	}()
+
+	// outs[0] is not read until the writer is done, so anything it holds is
+	// held by the fan-out itself.
+	time.Sleep(100 * time.Millisecond)
+
+	held := 0
+	for range outputs[0] {
+		held++
+	}
+	if held > 1 {
+		t.Fatalf("a stalled consumer held %d items, want at most 1", held)
 	}
 }
