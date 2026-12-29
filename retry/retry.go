@@ -104,6 +104,13 @@ func (e *RetryError) Unwrap() error {
 	return e.Last
 }
 
+// AttemptCount returns how many attempts were made. Packages that wrap
+// the error, such as pipeline, use it to report the same number without
+// importing retry.
+func (e *RetryError) AttemptCount() int {
+	return e.Attempts
+}
+
 // Do calls fn up to maxAttempts times, including the initial call.
 // Values below 1 are treated as 1. It waits between attempts using
 // strategy and returns nil on first success. If shouldRetry

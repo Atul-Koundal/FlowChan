@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	fresult "github.com/Atul-Koundal/FlowChan/result"
+	"github.com/Atul-Koundal/FlowChan/retry"
 )
 
 func ints(n int) <-chan int {
@@ -124,5 +125,38 @@ func TestStage_RateLimitAboveOnePerNanosecondDoesNotPanic(t *testing.T) {
 	}
 	if got != 4 {
 		t.Fatalf("got %d results, want 4", got)
+	}
+}
+
+func TestStage_StageErrorCarriesRetryAttemptCount(t *testing.T) {
+	down := errors.New("down")
+	fail := func(context.Context, int) (int, error) { return 0, down }
+	tests := []struct {
+		name string
+		fn   func(context.Context, int) (int, error)
+		want int
+	}{
+		{"no retry", fail, 1},
+		{"retries exhausted", retry.Wrap(3, nil, fail), 3},
+		{"not retryable", retry.Wrap(3, nil, fail, retry.NeverRetry), 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := NewStage(1, tt.fn, WithName[int, int]("save"))
+			got := 0
+			for r := range st.Run(context.Background(), ints(1)) {
+				got++
+				var se *fresult.StageError
+				if !errors.As(r.Err, &se) || !errors.Is(r.Err, down) {
+					t.Fatalf("want StageError wrapping %v, got %v", down, r.Err)
+				}
+				if se.Attempt != tt.want {
+					t.Errorf("Attempt = %d, want %d (%v)", se.Attempt, tt.want, r.Err)
+				}
+			}
+			if got != 1 {
+				t.Fatalf("got %d results, want 1", got)
+			}
+		})
 	}
 }

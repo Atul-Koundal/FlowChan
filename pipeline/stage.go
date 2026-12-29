@@ -5,6 +5,7 @@ package pipeline
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -164,7 +165,8 @@ func (s *Stage[In, Out]) runWorker(ctx context.Context, in <-chan In, out chan<-
 // any panic, converting it into a *result.PanicError so a single bad
 // item cannot crash the whole stage. The item timeout only takes effect
 // if fn honours its context. Errors, including recovered panics, are
-// wrapped in a StageError when the stage has a name.
+// wrapped in a StageError when the stage has a name. Its Attempt is the
+// count reported by the error itself, as *retry.RetryError does, or 1.
 func (s *Stage[In, Out]) process(ctx context.Context, val In) (Out, error) {
 	if s.itemTimeout > 0 {
 		var cancel context.CancelFunc
@@ -174,9 +176,19 @@ func (s *Stage[In, Out]) process(ctx context.Context, val In) (Out, error) {
 
 	out, err := fresult.Catch(func() (Out, error) { return s.fn(ctx, val) })
 	if err != nil && s.name != "" {
-		err = &fresult.StageError{Stage: s.name, Attempt: 1, Err: err}
+		err = &fresult.StageError{Stage: s.name, Attempt: attemptCount(err), Err: err}
 	}
 	return out, err
+}
+
+// attemptCount returns the number of attempts err says were made, or 1
+// if it does not say.
+func attemptCount(err error) int {
+	var counted interface{ AttemptCount() int }
+	if errors.As(err, &counted) {
+		return counted.AttemptCount()
+	}
+	return 1
 }
 
 // Pipeline chains multiple stages so the output of one feeds the next.
