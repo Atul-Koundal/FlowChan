@@ -163,6 +163,9 @@ func DoWithResult[T any](
 			return val, nil
 		}
 		lastErr = err
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return zero, errors.Join(ctxErr, lastErr)
+		}
 
 		var pe *fresult.PanicError
 		if errors.As(err, &pe) {
@@ -170,7 +173,10 @@ func DoWithResult[T any](
 		}
 		retry, panicErr := fresult.Catch(func() (bool, error) { return retryable(err), nil })
 		if panicErr != nil {
-			return zero, errors.Join(err, panicErr)
+			return zero, errors.Join(err, panicErr, ctx.Err())
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return zero, errors.Join(ctxErr, lastErr)
 		}
 		if !retry {
 			return zero, err
@@ -190,6 +196,9 @@ func DoWithResult[T any](
 			timer.Stop()
 			return zero, errors.Join(ctx.Err(), lastErr)
 		}
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return zero, errors.Join(ctxErr, lastErr)
 	}
 	return zero, &RetryError{Attempts: maxAttempts, Last: lastErr}
 }

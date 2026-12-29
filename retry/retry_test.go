@@ -341,3 +341,46 @@ func TestStreamWithDLQ_AllSucceed(t *testing.T) {
 		t.Errorf("expected 0 dead letter items, got %d", failed)
 	}
 }
+
+func TestDo_CancellationDuringFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		attempts  int
+		retryable ShouldRetryFunc
+	}{
+		{"final attempt", 1, AlwaysRetry},
+		{"non-retryable", 3, NeverRetry},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			want := errors.New("failed")
+			calls := 0
+			err := Do(ctx, tc.attempts, nil, func() error {
+				calls++
+				cancel()
+				return want
+			}, tc.retryable)
+			if !errors.Is(err, context.Canceled) || !errors.Is(err, want) || calls != 1 {
+				t.Fatalf("got %v after %d calls; want cancellation and failure after one call", err, calls)
+			}
+		})
+	}
+}
+
+func TestDo_CancellationDuringRetryPredicate(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	want := errors.New("failed")
+	calls := 0
+	err := Do(ctx, 3, nil, func() error {
+		calls++
+		return want
+	}, func(error) bool {
+		cancel()
+		return false
+	})
+	if !errors.Is(err, context.Canceled) || !errors.Is(err, want) || calls != 1 {
+		t.Fatalf("got %v after %d calls; want cancellation and failure after one call", err, calls)
+	}
+}
