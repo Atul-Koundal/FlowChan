@@ -26,6 +26,9 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A panic in a `BackoffStrategy` or `ShouldRetryFunc` is reported as a `*result.PanicError` instead of crashing the process
 - `StreamWithDLQ` no longer sends an item interrupted by context cancellation to the DLQ at random; it is reported on neither channel
 
+**`stream/`**
+- `FanOut` output channels are unbuffered, so a stalled consumer holds back the one item it is blocked on, as its documentation promises, instead of two
+
 ## [0.2.0] - 2026-10-13
 
 ### Added
