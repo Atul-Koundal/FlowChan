@@ -16,8 +16,8 @@ func TestWorkPool_StopWakesRateLimitedSubmit(t *testing.T) {
 
 	wp := NewWorkPool(1, WithRateLimit(1))
 	wp.Start(ctx)
-	// The first token arrives after a second and later ones never come,
-	// so every call below is waiting on the limiter when Stop runs.
+	// With an hour between tokens none arrives during the test, so every
+	// call below is waiting on the limiter when Stop runs.
 	wp.limiter.Reset(time.Hour)
 
 	const callers = 3
