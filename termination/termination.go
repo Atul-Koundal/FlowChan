@@ -84,8 +84,8 @@ func (t *Terminator) Wait() {
 }
 
 // WaitContext is Wait with a deadline. It returns nil once Stop has been
-// called and all tracked work has finished, or ctx.Err() if ctx ends
-// first, e.g.
+// called and all tracked work has finished, even if ctx is already done.
+// If ctx ends while the terminator has not yet drained, it returns ctx.Err().
 //
 //	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 //	defer cancel()
@@ -95,7 +95,13 @@ func (t *Terminator) WaitContext(ctx context.Context) error {
 	case <-t.drainedCh: // implies stopped
 		return nil
 	case <-ctx.Done():
-		return ctx.Err()
+		// Both cases may be ready. Prefer a completed shutdown.
+		select {
+		case <-t.drainedCh:
+			return nil
+		default:
+			return ctx.Err()
+		}
 	}
 }
 

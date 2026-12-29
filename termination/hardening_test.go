@@ -58,6 +58,33 @@ func TestWaitContext_ReturnsNilWhenDrained(t *testing.T) {
 	}
 }
 
+func TestWaitContext_DrainedWithCanceledContext(t *testing.T) {
+	term := New()
+	term.Stop()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Both channels are ready on every call.
+	for i := 0; i < 1000; i++ {
+		if err := term.WaitContext(ctx); err != nil {
+			t.Fatalf("iteration %d: got %v, want nil", i, err)
+		}
+	}
+}
+
+func TestWaitContext_CanceledWithWorkInFlight(t *testing.T) {
+	term := New()
+	term.Track()
+	defer term.Done()
+	term.Stop()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := term.WaitContext(ctx); err != ctx.Err() {
+		t.Fatalf("got %v, want %v", err, ctx.Err())
+	}
+}
+
 func TestWaitContext_NotStoppedYetBlocksUntilContext(t *testing.T) {
 	term := New()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
