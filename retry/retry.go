@@ -111,15 +111,26 @@ func (e *RetryError) AttemptCount() int {
 	return e.Attempts
 }
 
+// attemptError records an early stop without reporting it as exhaustion.
+type attemptError struct {
+	attempts int
+	err      error
+}
+
+func (e *attemptError) Error() string     { return e.err.Error() }
+func (e *attemptError) Unwrap() error     { return e.err }
+func (e *attemptError) AttemptCount() int { return e.attempts }
+
 // Do calls fn up to maxAttempts times, including the initial call.
 // Values below 1 are treated as 1. It waits between attempts using
 // strategy and returns nil on first success. If shouldRetry
 // is provided, a non-retryable error stops immediately. A panic in fn is
-// returned as a *result.PanicError and is never retried. A panic in
+// reported as a wrapped *result.PanicError and is never retried. A panic in
 // strategy or shouldRetry also stops retrying; the returned error wraps
 // both the *result.PanicError and the last failure. If ctx is
 // cancelled the returned error wraps both ctx.Err() and the last
-// failure, so callers can see why it was retrying.
+// failure, so callers can see why it was retrying. Use errors.As with
+// interface{ AttemptCount() int } to find the number of calls made.
 func Do(
 	ctx context.Context,
 	maxAttempts int,
@@ -156,48 +167,49 @@ func DoWithResult[T any](
 	var lastErr error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		if err := ctx.Err(); err != nil {
-			return zero, errors.Join(err, lastErr)
+			return zero, &attemptError{attempt, errors.Join(err, lastErr)}
 		}
 		val, err := fresult.Catch(fn)
 		if err == nil {
 			return val, nil
 		}
 		lastErr = err
+		attempts := attempt + 1
 
 		var pe *fresult.PanicError
 		if errors.As(err, &pe) {
 			if ctxErr := ctx.Err(); ctxErr != nil {
-				return zero, errors.Join(ctxErr, err)
+				err = errors.Join(ctxErr, err)
 			}
-			return zero, err
+			return zero, &attemptError{attempts, err}
 		}
 		retry, panicErr := fresult.Catch(func() (bool, error) { return retryable(err), nil })
 		if panicErr != nil {
-			return zero, errors.Join(err, panicErr, ctx.Err())
+			return zero, &attemptError{attempts, errors.Join(err, panicErr, ctx.Err())}
 		}
 		if !retry {
 			if ctxErr := ctx.Err(); ctxErr != nil {
-				return zero, errors.Join(ctxErr, err)
+				err = errors.Join(ctxErr, err)
 			}
-			return zero, err
+			return zero, &attemptError{attempts, err}
 		}
 		if attempt == maxAttempts-1 {
 			break
 		}
 		if ctxErr := ctx.Err(); ctxErr != nil {
-			return zero, errors.Join(ctxErr, lastErr)
+			return zero, &attemptError{attempts, errors.Join(ctxErr, lastErr)}
 		}
 
 		wait, panicErr := fresult.Catch(func() (time.Duration, error) { return strategy(attempt), nil })
 		if panicErr != nil {
-			return zero, errors.Join(err, panicErr)
+			return zero, &attemptError{attempts, errors.Join(err, panicErr)}
 		}
 		timer := time.NewTimer(wait)
 		select {
 		case <-timer.C:
 		case <-ctx.Done():
 			timer.Stop()
-			return zero, errors.Join(ctx.Err(), lastErr)
+			return zero, &attemptError{attempts, errors.Join(ctx.Err(), lastErr)}
 		}
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {

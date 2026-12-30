@@ -16,7 +16,7 @@ func As(err error, target any) bool {
 // and the underlying error.
 type StageError struct {
 	Stage   string // name of the stage where the error occurred
-	Attempt int    // which attempt failed (1-based)
+	Attempt int    // number of attempts made (zero if canceled before the first attempt)
 	Err     error  // the underlying error
 }
 

@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"testing"
 	"time"
 
@@ -159,6 +160,43 @@ func TestStage_StageErrorCarriesRetryAttemptCount(t *testing.T) {
 				t.Fatalf("got %d results, want 1", got)
 			}
 		})
+	}
+}
+
+func TestStage_PermanentFailurePreservesRetryAttemptCount(t *testing.T) {
+	cause := errors.New("permanent")
+	permanent := &fs.PathError{Op: "open", Path: "input", Err: cause}
+	temporary := errors.New("temporary")
+	calls := 0
+	st := NewStage(1, retry.Wrap(5, nil, func(context.Context, int) (int, error) {
+		calls++
+		if calls == 3 {
+			return 0, permanent
+		}
+		return 0, temporary
+	}, func(err error) bool {
+		return !errors.Is(err, permanent)
+	}), WithName[int, int]("save"))
+
+	results := collect(st.Run(context.Background(), ints(1)))
+	if len(results) != 1 {
+		t.Fatalf("got %d results, want 1", len(results))
+	}
+	err := results[0].Err
+	var se *fresult.StageError
+	if !errors.As(err, &se) || calls != 3 || se.Attempt != calls {
+		t.Fatalf("got %v after %d calls; want StageError on attempt 3", err, calls)
+	}
+	var pathErr *fs.PathError
+	if !errors.Is(err, cause) || !errors.As(err, &pathErr) || pathErr != permanent {
+		t.Fatalf("original error was lost: %v", err)
+	}
+	var re *retry.RetryError
+	if errors.As(err, &re) {
+		t.Fatalf("permanent failure should not be reported as exhaustion: %v", err)
+	}
+	if want := `stage "save" failed on attempt 3: open input: permanent`; err.Error() != want {
+		t.Errorf("error = %q, want %q", err, want)
 	}
 }
 
