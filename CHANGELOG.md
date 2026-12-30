@@ -10,6 +10,7 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 **`batch/`**
+- A `Batcher.Flush` call before `Run` no longer splits the first batch
 - `Batcher` timeout now starts when the first item of a batch arrives instead of at `Run`, so items are no longer flushed early in tiny batches and an idle batcher no longer wakes up on a ticker
 
 **`pipeline/`**

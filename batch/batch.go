@@ -40,7 +40,8 @@ func New[T any](size int, timeout time.Duration) *Batcher[T] {
 
 // Flush triggers an immediate flush of the current batch regardless
 // of size or timeout. Non-blocking - if a flush is already pending
-// it has no additional effect.
+// it has no additional effect. A call before Run starts does not
+// affect the next run.
 func (b *Batcher[T]) Flush() {
 	select {
 	case b.flushCh <- struct{}{}:
@@ -54,6 +55,12 @@ func (b *Batcher[T]) Flush() {
 // final batch is delivered only if the consumer can take it immediately;
 // the goroutine never blocks on an abandoned consumer.
 func (b *Batcher[T]) Run(ctx context.Context, in <-chan T) <-chan fresult.Result[[]T] {
+	// Discard a request made before this run: there was no batch to flush.
+	// Do this synchronously so a request made after Run returns is not lost.
+	select {
+	case <-b.flushCh:
+	default:
+	}
 	out := make(chan fresult.Result[[]T], 1)
 
 	go func() {
