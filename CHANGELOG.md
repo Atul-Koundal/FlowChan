@@ -31,6 +31,9 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 **`termination/`**
 - `WaitContext` now returns `nil` when shutdown has already completed, even if the context is canceled or its deadline has expired
 
+**`stream/`**
+- `FanOut` output channels are unbuffered, so a stalled consumer holds back the one item it is blocked on, as its documentation promises, instead of two
+
 ## [0.2.0] - 2026-10-13
 
 ### Added
