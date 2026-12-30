@@ -98,7 +98,9 @@ func TestFanOut_StalledConsumerHoldsOneItem(t *testing.T) {
 		}
 	}()
 
+	sent := make(chan struct{})
 	go func() {
+		defer close(sent)
 		defer close(in)
 		for i := 0; i < 100; i++ {
 			select {
@@ -111,7 +113,7 @@ func TestFanOut_StalledConsumerHoldsOneItem(t *testing.T) {
 
 	// outs[0] is not read until the writer is done, so anything it holds is
 	// held by the fan-out itself.
-	time.Sleep(100 * time.Millisecond)
+	<-sent
 
 	held := 0
 	for range outputs[0] {
