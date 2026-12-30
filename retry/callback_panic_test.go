@@ -86,3 +86,18 @@ func TestStreamWithDLQ_CallbackPanicRoutesToDLQ(t *testing.T) {
 		t.Fatalf("unexpected output: %+v", r)
 	}
 }
+
+func TestDo_CancellationDuringPanic(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	err := Do(ctx, 3, nil, func() error {
+		calls++
+		cancel()
+		panic("bad callback")
+	})
+	var pe *fresult.PanicError
+	if calls != 1 || !errors.As(err, &pe) || pe.Value != "bad callback" || !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v after %d calls; want cancellation and PanicError after one call", err, calls)
+	}
+}

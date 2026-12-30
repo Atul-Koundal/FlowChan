@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	fresult "github.com/Atul-Koundal/FlowChan/result"
 	"github.com/Atul-Koundal/FlowChan/retry"
@@ -158,5 +159,27 @@ func TestStage_StageErrorCarriesRetryAttemptCount(t *testing.T) {
 				t.Fatalf("got %d results, want 1", got)
 			}
 		})
+	}
+}
+
+func TestStage_FinalRetryTimeoutPreservesAttemptCount(t *testing.T) {
+	last := errors.New("last failure")
+	attempts := 0
+	st := NewStage(1, retry.Wrap(3, nil, func(ctx context.Context, n int) (int, error) {
+		attempts++
+		if attempts == 3 {
+			<-ctx.Done()
+		}
+		return 0, last
+	}), WithName[int, int]("save"), WithItemTimeout[int, int](time.Second))
+	results := collect(st.Run(context.Background(), ints(1)))
+	if len(results) != 1 {
+		t.Fatalf("got %d results, want 1", len(results))
+	}
+	err := results[0].Err
+	var se *fresult.StageError
+	var re *retry.RetryError
+	if !errors.As(err, &se) || se.Stage != "save" || se.Attempt != 3 || !errors.As(err, &re) || re.Attempts != 3 || attempts != 3 || !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, last) {
+		t.Fatalf("got %v after %d calls; want named stage error with attempt 3 and deadline/last failure", err, attempts)
 	}
 }
