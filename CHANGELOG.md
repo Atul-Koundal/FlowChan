@@ -7,6 +7,10 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Security policy, issue and pull request templates, and weekly dependabot updates
+
 ### Fixed
 
 **`batch/`**
