@@ -28,6 +28,9 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `StreamWithDLQ` no longer sends an item interrupted by context cancellation to the DLQ at random; it is reported on neither channel
 - Cancellation during a failed retry preserves the last failure; cancellation on the final retryable attempt also preserves `RetryError` and the attempt count reported by named pipeline stages
 
+**`termination/`**
+- `WaitContext` now returns `nil` when shutdown has already completed, even if the context is canceled or its deadline has expired
+
 ## [0.2.0] - 2026-10-13
 
 ### Added
