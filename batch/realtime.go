@@ -42,9 +42,20 @@ func (b *RealtimeBatcher[T]) Run(ctx context.Context, in <-chan T) <-chan fresul
 
 		batch := make([]T, 0, b.size)
 
-		// timer starts nil - only created when first item arrives
 		var timer *time.Timer
 		var timerCh <-chan time.Time
+		stopTimer := func() {
+			if timerCh == nil {
+				return
+			}
+			// Only this goroutine receives ticks. While timerCh is active,
+			// a failed Stop on Go 1.22 leaves an unread tick to drain.
+			if !timer.Stop() {
+				<-timerCh
+			}
+			timerCh = nil
+		}
+		defer stopTimer()
 
 		// flush reports false if ctx was cancelled while waiting for the
 		// consumer; the goroutine must then exit.
@@ -60,13 +71,6 @@ func (b *RealtimeBatcher[T]) Run(ctx context.Context, in <-chan T) <-chan fresul
 				return false
 			}
 			batch = batch[:0]
-
-			// stop and nil the timer after flush
-			if timer != nil {
-				timer.Stop()
-				timer = nil
-				timerCh = nil
-			}
 			return true
 		}
 
@@ -79,22 +83,23 @@ func (b *RealtimeBatcher[T]) Run(ctx context.Context, in <-chan T) <-chan fresul
 				}
 				batch = append(batch, item)
 
-				// reset sliding window on every new item
-				if timer != nil {
-					timer.Stop()
-				}
-				timer = time.NewTimer(b.window)
-				timerCh = timer.C
-
-				// also flush if size limit hit
+				stopTimer()
 				if len(batch) >= b.size {
 					if !flush() {
 						return
 					}
+					continue
 				}
 
+				if timer == nil {
+					timer = time.NewTimer(b.window)
+				} else {
+					timer.Reset(b.window)
+				}
+				timerCh = timer.C
+
 			case <-timerCh:
-				// no new items arrived within the window - flush
+				timerCh = nil
 				if !flush() {
 					return
 				}
