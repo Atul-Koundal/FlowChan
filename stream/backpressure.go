@@ -36,7 +36,7 @@ func BackpressureMap[In, Out any](
 		for {
 			select {
 			case item, ok := <-in:
-				if !ok {
+				if !ok || ctx.Err() != nil {
 					return
 				}
 
@@ -52,6 +52,9 @@ func BackpressureMap[In, Out any](
 					defer wg.Done()
 					defer func() { <-sem }() // release slot when done
 
+					if ctx.Err() != nil {
+						return
+					}
 					val, err := fresult.Catch(func() (Out, error) { return fn(ctx, it) })
 					select {
 					case out <- fresult.Result[Out]{Value: val, Err: err}:
