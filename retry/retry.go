@@ -163,26 +163,29 @@ func DoWithResult[T any](
 			return val, nil
 		}
 		lastErr = err
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return zero, errors.Join(ctxErr, lastErr)
-		}
 
 		var pe *fresult.PanicError
 		if errors.As(err, &pe) {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return zero, errors.Join(ctxErr, err)
+			}
 			return zero, err
 		}
 		retry, panicErr := fresult.Catch(func() (bool, error) { return retryable(err), nil })
 		if panicErr != nil {
 			return zero, errors.Join(err, panicErr, ctx.Err())
 		}
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return zero, errors.Join(ctxErr, lastErr)
-		}
 		if !retry {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return zero, errors.Join(ctxErr, err)
+			}
 			return zero, err
 		}
 		if attempt == maxAttempts-1 {
 			break
+		}
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return zero, errors.Join(ctxErr, lastErr)
 		}
 
 		wait, panicErr := fresult.Catch(func() (time.Duration, error) { return strategy(attempt), nil })
@@ -198,7 +201,7 @@ func DoWithResult[T any](
 		}
 	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return zero, errors.Join(ctxErr, lastErr)
+		return zero, errors.Join(ctxErr, &RetryError{Attempts: maxAttempts, Last: lastErr})
 	}
 	return zero, &RetryError{Attempts: maxAttempts, Last: lastErr}
 }

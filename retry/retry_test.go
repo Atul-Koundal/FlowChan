@@ -384,3 +384,49 @@ func TestDo_CancellationDuringRetryPredicate(t *testing.T) {
 		t.Fatalf("got %v after %d calls; want cancellation and failure after one call", err, calls)
 	}
 }
+
+func TestDo_FinalAttemptCancellationPreservesRetryError(t *testing.T) {
+	for _, where := range []string{"callback", "predicate"} {
+		t.Run(where, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			last := errors.New("last failure")
+			attempts := 0
+			err := Do(ctx, 3, nil, func() error {
+				attempts++
+				if attempts == 3 && where == "callback" {
+					cancel()
+				}
+				return last
+			}, func(error) bool {
+				if attempts == 3 && where == "predicate" {
+					cancel()
+				}
+				return true
+			})
+			var re *RetryError
+			if !errors.As(err, &re) || re.Attempts != 3 || re.Last != last || attempts != 3 || !errors.Is(err, context.Canceled) || !errors.Is(err, last) {
+				t.Fatalf("got %v after %d calls; want cancellation and RetryError(3, last failure)", err, attempts)
+			}
+		})
+	}
+}
+
+func TestDo_NonFinalCancellationSkipsBackoff(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	last := errors.New("failed")
+	calls, backoffs := 0, 0
+	err := Do(ctx, 3, func(int) time.Duration {
+		backoffs++
+		return 0
+	}, func() error {
+		calls++
+		cancel()
+		return last
+	})
+	var re *RetryError
+	if calls != 1 || backoffs != 0 || errors.As(err, &re) || !errors.Is(err, context.Canceled) || !errors.Is(err, last) {
+		t.Fatalf("got %v after %d calls and %d backoffs; want cancellation with last failure before exhaustion", err, calls, backoffs)
+	}
+}
