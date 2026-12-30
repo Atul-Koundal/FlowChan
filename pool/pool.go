@@ -36,7 +36,8 @@ type WorkPool struct {
 	metrics     *Metrics
 
 	tasks    chan Task
-	stopCh   chan struct{}
+	closing  chan struct{}  // closed as soon as Stop is called
+	stopCh   chan struct{}  // closed once accepted tasks have drained
 	wg       sync.WaitGroup // worker goroutines
 	startOne sync.Once
 	stopOne  sync.Once
@@ -114,6 +115,7 @@ func NewWorkPool(concurrency int, opts ...Option) *WorkPool {
 	wp := &WorkPool{
 		concurrency: concurrency,
 		tasks:       make(chan Task, concurrency*2),
+		closing:     make(chan struct{}),
 		stopCh:      make(chan struct{}),
 	}
 	wp.cond = sync.NewCond(&wp.mu)
@@ -172,6 +174,8 @@ func (wp *WorkPool) Submit(task Task) bool {
 	if limiter != nil {
 		select {
 		case <-limiter.C:
+		case <-wp.closing:
+			return false
 		case <-ctx.Done():
 			return false
 		}
@@ -216,6 +220,7 @@ func (wp *WorkPool) Stop() []error {
 	wp.stopOne.Do(func() {
 		wp.mu.Lock()
 		wp.closed = true
+		close(wp.closing)
 		for wp.inflight > 0 {
 			wp.cond.Wait()
 		}
