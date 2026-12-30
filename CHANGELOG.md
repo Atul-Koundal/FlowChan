@@ -26,6 +26,9 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A panic in a `BackoffStrategy` or `ShouldRetryFunc` is reported as a `*result.PanicError` instead of crashing the process
 - `StreamWithDLQ` no longer sends an item interrupted by context cancellation to the DLQ at random; it is reported on neither channel
 
+**`termination/`**
+- `WaitContext` now returns `nil` when shutdown has already completed, even if the context is canceled or its deadline has expired
+
 ## [0.2.0] - 2026-10-13
 
 ### Added
