@@ -17,6 +17,7 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `WithRateLimit` above 1,000,000,000 items per second no longer panics when the stage runs
 - `WithRateLimit` treats a zero or negative cap as unlimited and documents that fallback
 - `StageError.Attempt` reports the real number of attempts when a named stage uses `retry.Wrap`, instead of always 1
+- `Stage` and `OrderedStage` no longer start callbacks for queued items when their context is already canceled
 
 **`pool/`**
 - A panic in the `WithRetryBackoff` strategy is reported as a `*result.PanicError` instead of crashing the process
@@ -28,6 +29,9 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A panic in a `BackoffStrategy` or `ShouldRetryFunc` is reported as a `*result.PanicError` instead of crashing the process
 - `StreamWithDLQ` no longer sends an item interrupted by context cancellation to the DLQ at random; it is reported on neither channel
 - Cancellation during a failed retry preserves the last failure; cancellation on the final retryable attempt also preserves `RetryError` and the attempt count reported by named pipeline stages
+
+**`stream/`**
+- `Map`, `FlatMap`, `BackpressureMap`, and `OrderedMap` no longer start callbacks for queued items when their context is already canceled
 
 **`termination/`**
 - `WaitContext` now returns `nil` when shutdown has already completed, even if the context is canceled or its deadline has expired

@@ -24,6 +24,47 @@ func isPanic(err error) bool {
 	return errors.As(err, &pe)
 }
 
+func TestMaps_DoNotStartWorkWithCanceledContext(t *testing.T) {
+	type mapper func(context.Context, <-chan int, func(context.Context, int) (int, error)) <-chan fresult.Result[int]
+	for _, tt := range []struct {
+		name string
+		run  mapper
+	}{
+		{"Map", func(ctx context.Context, in <-chan int, fn func(context.Context, int) (int, error)) <-chan fresult.Result[int] {
+			return Map(ctx, in, 1, fn)
+		}},
+		{"FlatMap", func(ctx context.Context, in <-chan int, fn func(context.Context, int) (int, error)) <-chan fresult.Result[int] {
+			return FlatMap(ctx, in, 1, func(ctx context.Context, item int) ([]int, error) {
+				val, err := fn(ctx, item)
+				return []int{val}, err
+			})
+		}},
+		{"BackpressureMap", func(ctx context.Context, in <-chan int, fn func(context.Context, int) (int, error)) <-chan fresult.Result[int] {
+			return BackpressureMap(ctx, in, 1, fn)
+		}},
+		{"OrderedMap", func(ctx context.Context, in <-chan int, fn func(context.Context, int) (int, error)) <-chan fresult.Result[int] {
+			return OrderedMap(ctx, in, 1, fn)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			var calls atomic.Int32
+			fn := func(_ context.Context, n int) (int, error) {
+				calls.Add(1)
+				return n, nil
+			}
+			for i := 0; i < 100; i++ {
+				for range tt.run(ctx, feed(1), fn) {
+				}
+			}
+			if got := calls.Load(); got != 0 {
+				t.Fatalf("started %d calls after cancellation", got)
+			}
+		})
+	}
+}
+
 func TestMap_PanicBecomesErrorInsteadOfCrashing(t *testing.T) {
 	out := Map(context.Background(), feed(5), 2, func(ctx context.Context, n int) (int, error) {
 		if n == 2 {

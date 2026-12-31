@@ -19,6 +19,25 @@ func ints(n int) <-chan int {
 	return ch
 }
 
+func TestStage_DoesNotStartWorkWithCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	calls := 0
+	st := NewStage(1, func(_ context.Context, n int) (int, error) {
+		calls++
+		return n, nil
+	})
+	// Repeat because a select can choose either ready channel.
+	for i := 0; i < 100; i++ {
+		for range st.Run(ctx, ints(1)) {
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("started %d calls after cancellation", calls)
+	}
+}
+
 func TestStage_PanicInNamedStageIsWrappedWithStageName(t *testing.T) {
 	st := NewStage(1, func(ctx context.Context, n int) (int, error) { panic("kaboom") },
 		WithName[int, int]("parse"))

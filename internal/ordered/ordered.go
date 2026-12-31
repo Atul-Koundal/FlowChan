@@ -48,7 +48,7 @@ func Run[In, Out any](
 		for i := 0; ; {
 			select {
 			case v, ok := <-in:
-				if !ok {
+				if !ok || ctx.Err() != nil {
 					return
 				}
 				select {
@@ -78,7 +78,7 @@ func Run[In, Out any](
 			for {
 				select {
 				case j, ok := <-jobs:
-					if !ok {
+					if !ok || ctx.Err() != nil {
 						return
 					}
 					val, err := fresult.Catch(func() (Out, error) { return fn(ctx, j.val) })
