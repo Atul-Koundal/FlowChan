@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	fresult "github.com/Atul-Koundal/FlowChan/result"
 	"go.uber.org/goleak"
 )
 
@@ -428,5 +429,75 @@ func TestDo_NonFinalCancellationSkipsBackoff(t *testing.T) {
 	var re *RetryError
 	if calls != 1 || backoffs != 0 || errors.As(err, &re) || !errors.Is(err, context.Canceled) || !errors.Is(err, last) {
 		t.Fatalf("got %v after %d calls and %d backoffs; want cancellation with last failure before exhaustion", err, calls, backoffs)
+	}
+}
+
+func TestDo_EarlyExitReportsAttemptCount(t *testing.T) {
+	last := errors.New("failed")
+	for _, scenario := range []string{
+		"already canceled",
+		"canceled in fn",
+		"canceled during backoff",
+		"panic in fn",
+		"panic in predicate",
+		"panic in backoff",
+	} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			calls, want := 0, 2
+			wantCanceled, wantPanic := false, false
+			switch scenario {
+			case "already canceled":
+				want = 0
+				cancel()
+				fallthrough
+			case "canceled in fn", "canceled during backoff":
+				wantCanceled = true
+			default:
+				wantPanic = true
+			}
+
+			err := Do(ctx, 5, func(int) time.Duration {
+				if calls == 2 {
+					switch scenario {
+					case "canceled during backoff":
+						cancel()
+						return time.Hour
+					case "panic in backoff":
+						panic("backoff")
+					}
+				}
+				return 0
+			}, func() error {
+				calls++
+				if calls == 2 {
+					switch scenario {
+					case "canceled in fn":
+						cancel()
+					case "panic in fn":
+						panic(last)
+					}
+				}
+				return last
+			}, func(error) bool {
+				if calls == 2 && scenario == "panic in predicate" {
+					panic("predicate")
+				}
+				return true
+			})
+
+			var counted interface{ AttemptCount() int }
+			if !errors.As(err, &counted) || calls != want || counted.AttemptCount() != calls {
+				t.Fatalf("got %v after %d calls; want error reporting %d attempts", err, calls, want)
+			}
+			if errors.Is(err, context.Canceled) != wantCanceled || errors.Is(err, last) != (want > 0) {
+				t.Fatalf("unexpected causes: %v", err)
+			}
+			var pe *fresult.PanicError
+			if errors.As(err, &pe) != wantPanic {
+				t.Fatalf("unexpected panic status: %v", err)
+			}
+		})
 	}
 }

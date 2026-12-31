@@ -16,6 +16,7 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `WithRateLimit` above 1,000,000,000 items per second no longer panics when the stage runs
 - `WithRateLimit` treats a zero or negative cap as unlimited and documents that fallback
 - `StageError.Attempt` reports the real number of attempts when a named stage uses `retry.Wrap`, instead of always 1
+- `StageError.Attempt` also preserves that count if a retry stops early because of a non-retryable error, panic, or cancellation
 
 **`pool/`**
 - A panic in the `WithRetryBackoff` strategy is reported as a `*result.PanicError` instead of crashing the process
