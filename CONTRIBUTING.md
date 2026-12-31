@@ -36,7 +36,7 @@ If you are unsure whether something is a good fit, open an issue first to discus
 Every new concurrent operation must:
 - Accept context.Context as the first parameter
 - Accept input as <-chan T
-- Return output as <-chan errors.Result[T]
+- Return output as <-chan result.Result[T]
 - Close the output channel when input is exhausted or context is done
 - Track goroutines with a WaitGroup, not items
 - Wrap every user-provided function call in a defer recover()
@@ -47,7 +47,7 @@ Every new package must:
 - Have godoc comments on every exported symbol
 - Have a _test.go file with goleak.VerifyTestMain
 - Pass go test ./... -race -timeout 30s cleanly
-- Import nothing from FlowChan except errors/
+- Import nothing from FlowChan except result/
 
 ## Writing tests
 
