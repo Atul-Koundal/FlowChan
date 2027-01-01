@@ -474,6 +474,22 @@ results := iter.Collect(
 )
 ```
 
+To convert the composed iterator back into a channel and receive callback
+panics as errors, use `iter.ToResultChan`:
+
+```go
+for r := range iter.ToResultChan(ctx, iter.Map(seq, func(n int) int { return n * 2 })) {
+    if r.Err != nil {
+        log.Println(r.Err)
+        break
+    }
+    fmt.Println(r.Value)
+}
+```
+
+Unlike `iter.ToChan`, the result-returning variant reports a recovered panic as
+a terminal `*result.PanicError`; values already yielded are preserved.
+
 ## Performance
 
 FlowChan is built for work that waits: HTTP calls, database writes, queue and file I/O. In that regime its coordination cost disappears next to the work itself. With trivial CPU-bound work you are measuring pure coordination, which is the worst case for any concurrency library, and the tables below show that case too.

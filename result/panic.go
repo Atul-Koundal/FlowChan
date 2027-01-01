@@ -26,9 +26,9 @@ func (e *PanicError) Unwrap() error {
 	return nil
 }
 
-// Catch runs fn and converts a panic into a *PanicError. Every place in
-// FlowChan that calls user code goes through Catch (or CatchErr), so a
-// misbehaving callback can never crash the host process.
+// Catch runs fn and converts a panic into a *PanicError. FlowChan's
+// result-returning concurrent workers use Catch or CatchErr to report
+// callback failures as errors.
 func Catch[T any](fn func() (T, error)) (val T, err error) {
 	defer func() {
 		if r := recover(); r != nil {
