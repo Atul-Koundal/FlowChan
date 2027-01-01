@@ -9,16 +9,17 @@ import (
 
 // FanOut distributes items from in across n output channels (n below 1
 // is treated as 1). Each item goes to exactly one output: whichever
-// consumer is ready first. A stalled consumer holds back at most the
-// one item it is blocked on; the other outputs keep flowing. All
-// outputs close when in closes or ctx is cancelled.
+// consumer is ready first. The outputs are unbuffered, so a stalled
+// consumer holds back at most the one item it is blocked on; the other
+// outputs keep flowing. All outputs close when in closes or ctx is
+// cancelled.
 func FanOut[T any](ctx context.Context, in <-chan fresult.Result[T], n int) []<-chan fresult.Result[T] {
 	if n < 1 {
 		n = 1
 	}
 	outputs := make([]<-chan fresult.Result[T], n)
 	for i := range outputs {
-		out := make(chan fresult.Result[T], 1)
+		out := make(chan fresult.Result[T])
 		outputs[i] = out
 		go func() {
 			defer close(out)

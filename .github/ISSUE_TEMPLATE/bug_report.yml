@@ -1,0 +1,50 @@
+name: Bug report
+description: Report a bug in FlowChan.
+labels: [bug]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      render: go
+    validations:
+      required: true
+  - type: input
+    id: flowchan-version
+    attributes:
+      label: FlowChan version
+    validations:
+      required: true
+  - type: input
+    id: go-version
+    attributes:
+      label: Go version
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+    validations:
+      required: true
+  - type: dropdown
+    id: race
+    attributes:
+      label: Was the race detector (-race) on?
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true

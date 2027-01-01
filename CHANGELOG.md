@@ -7,6 +7,10 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Security policy, issue and pull request templates, and weekly dependabot updates
+
 ### Changed
 
 **`batch/`**
@@ -15,12 +19,14 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 **`batch/`**
+- A `Batcher.Flush` call before `Run` no longer splits the first batch
 - `Batcher` timeout now starts when the first item of a batch arrives instead of at `Run`, so items are no longer flushed early in tiny batches and an idle batcher no longer wakes up on a ticker
 
 **`pipeline/`**
 - `WithRateLimit` above 1,000,000,000 items per second no longer panics when the stage runs
 - `WithRateLimit` treats a zero or negative cap as unlimited and documents that fallback
 - `StageError.Attempt` reports the real number of attempts when a named stage uses `retry.Wrap`, instead of always 1
+- `Stage` and `OrderedStage` no longer start callbacks for queued items when their context is already canceled
 
 **`pool/`**
 - A panic in the `WithRetryBackoff` strategy is reported as a `*result.PanicError` instead of crashing the process
@@ -33,8 +39,14 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `StreamWithDLQ` no longer sends an item interrupted by context cancellation to the DLQ at random; it is reported on neither channel
 - Cancellation during a failed retry preserves the last failure; cancellation on the final retryable attempt also preserves `RetryError` and the attempt count reported by named pipeline stages
 
+**`stream/`**
+- `Map`, `FlatMap`, `BackpressureMap`, and `OrderedMap` no longer start callbacks for queued items when their context is already canceled
+
 **`termination/`**
 - `WaitContext` now returns `nil` when shutdown has already completed, even if the context is canceled or its deadline has expired
+
+**`stream/`**
+- `FanOut` output channels are unbuffered, so a stalled consumer holds back the one item it is blocked on, as its documentation promises, instead of two
 
 ## [0.2.0] - 2026-10-13
 

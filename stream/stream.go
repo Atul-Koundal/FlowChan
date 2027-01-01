@@ -55,7 +55,7 @@ func Map[In, Out any](
 			for {
 				select {
 				case item, ok := <-in:
-					if !ok {
+					if !ok || ctx.Err() != nil {
 						return
 					}
 					if cfg.metrics != nil {
@@ -132,7 +132,7 @@ func FlatMap[In, Out any](
 			for {
 				select {
 				case item, ok := <-in:
-					if !ok {
+					if !ok || ctx.Err() != nil {
 						return
 					}
 					vals, err := fresult.Catch(func() ([]Out, error) { return fn(ctx, item) })

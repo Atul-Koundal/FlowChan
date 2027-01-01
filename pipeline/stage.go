@@ -135,6 +135,11 @@ func (s *Stage[In, Out]) runWorker(ctx context.Context, in <-chan In, out chan<-
 				}
 			}
 
+			// A ready input or rate-limit tick can win the select after cancellation.
+			if ctx.Err() != nil {
+				return
+			}
+
 			if s.metrics != nil {
 				s.metrics.active.Add(1)
 			}
