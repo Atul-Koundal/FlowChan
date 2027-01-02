@@ -53,7 +53,9 @@ func FromResults[T any](ctx context.Context, ch <-chan fresult.Result[T]) SeqErr
 	}
 }
 
-// ToChan converts a Seq iterator back into a channel.
+// ToChan converts a Seq iterator back into a channel. If seq panics, the
+// panic propagates in the iterator goroutine. Use ToResultChan to receive
+// iterator failures as errors instead.
 func ToChan[T any](ctx context.Context, seq Seq[T]) <-chan T {
 	out := make(chan T)
 	go func() {
@@ -66,6 +68,41 @@ func ToChan[T any](ctx context.Context, seq Seq[T]) <-chan T {
 				return false
 			}
 		})
+	}()
+	return out
+}
+
+// ToResultChan converts a Seq iterator into a Result channel. If the
+// sequence panics (including a Map or Filter callback), the last result
+// carries a *result.PanicError and the channel closes. Values yielded
+// before the panic are preserved. Cancellation may discard the error,
+// and stops a blocked send; the sequence must honor yield's return value.
+// Consumers that stop reading before the channel closes must cancel ctx.
+func ToResultChan[T any](ctx context.Context, seq Seq[T]) <-chan fresult.Result[T] {
+	out := make(chan fresult.Result[T])
+	go func() {
+		defer close(out)
+		if ctx.Err() != nil {
+			return
+		}
+
+		err := fresult.CatchErr(func() error {
+			seq(func(item T) bool {
+				select {
+				case out <- fresult.Result[T]{Value: item}:
+					return true
+				case <-ctx.Done():
+					return false
+				}
+			})
+			return nil
+		})
+		if err != nil && ctx.Err() == nil {
+			select {
+			case out <- fresult.Result[T]{Err: err}:
+			case <-ctx.Done():
+			}
+		}
 	}()
 	return out
 }

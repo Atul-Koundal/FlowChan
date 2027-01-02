@@ -10,6 +10,7 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - Security policy, issue and pull request templates, and weekly dependabot updates
+- `iter.ToResultChan` reports iterator and callback panics as a terminal `*result.PanicError` while preserving values already yielded
 
 ### Changed
 
