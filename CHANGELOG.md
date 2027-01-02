@@ -11,6 +11,11 @@ FlowChan uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Security policy, issue and pull request templates, and weekly dependabot updates
 
+### Changed
+
+**`batch/`**
+- `RealtimeBatcher` reuses its sliding window timer to reduce allocations (#60, #59)
+
 ### Fixed
 
 **`batch/`**
