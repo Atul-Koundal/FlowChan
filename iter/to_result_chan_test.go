@@ -114,6 +114,27 @@ func TestToResultChanCancellationWhileSending(t *testing.T) {
 	}
 }
 
+func TestToResultChanAlreadyCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	called := false
+	out := ToResultChan(ctx, Seq[int](func(func(int) bool) {
+		called = true
+	}))
+	select {
+	case _, ok := <-out:
+		if ok {
+			t.Fatal("expected closed output for already-cancelled context")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("output did not close for already-cancelled context")
+	}
+	if called {
+		t.Fatal("sequence was invoked despite already-cancelled context")
+	}
+}
+
 func TestToResultChanCancelledPanic(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

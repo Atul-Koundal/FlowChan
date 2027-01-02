@@ -77,6 +77,7 @@ func ToChan[T any](ctx context.Context, seq Seq[T]) <-chan T {
 // carries a *result.PanicError and the channel closes. Values yielded
 // before the panic are preserved. Cancellation may discard the error,
 // and stops a blocked send; the sequence must honor yield's return value.
+// Consumers that stop reading before the channel closes must cancel ctx.
 func ToResultChan[T any](ctx context.Context, seq Seq[T]) <-chan fresult.Result[T] {
 	out := make(chan fresult.Result[T])
 	go func() {
